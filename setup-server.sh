@@ -34,7 +34,22 @@ if command -v psql >/dev/null 2>&1 && \
     sudo -u postgres createdb -O pixelwise pixelwise
 fi
 
-# Install, start, and report the systemd unit on prod
+# 3. Create and configure Python Virtual Environment
+if [ ! -d "$SCRIPT_DIR/.venv" ]; then
+    python3 -m venv "$SCRIPT_DIR/.venv"
+fi
+if [ -f "$SCRIPT_DIR/requirements.txt" ]; then
+    source "$SCRIPT_DIR/.venv/bin/activate"
+    pip install -r "$SCRIPT_DIR/requirements.txt"
+fi
+
+# 4. Create the database schema
+if [ -f "$SCRIPT_DIR/init_db.py" ]; then
+    source "$SCRIPT_DIR/.venv/bin/activate"
+    (cd "$SCRIPT_DIR" && python init_db.py)
+fi
+
+# 5. Install, start, and report the systemd unit on prod
 if [ -f deploy/pixelwise.service ] && \
    command -v systemctl >/dev/null 2>&1 && \
    id produser >/dev/null 2>&1; then
@@ -43,16 +58,4 @@ if [ -f deploy/pixelwise.service ] && \
     sudo systemctl enable pixelwise
     sudo systemctl restart pixelwise
     sudo systemctl status pixelwise --no-pager
-fi
-
-# Install pinned Python dependencies if .venv exists
-if [ -d "$SCRIPT_DIR/.venv" ] && \
-   [ -f "$SCRIPT_DIR/requirements.txt" ]; then
-    source "$SCRIPT_DIR/.venv/bin/activate"
-    pip install -r "$SCRIPT_DIR/requirements.txt"
-fi
-
-# Create the database schema
-if [ -f "$SCRIPT_DIR/init_db.py" ]; then
-    (cd "$SCRIPT_DIR" && python init_db.py)
 fi
