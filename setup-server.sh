@@ -4,7 +4,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # 1. System-Pakete aktualisieren und installieren
 sudo apt update
-sudo apt install -y git python3 python3-pip python3-venv curl
+sudo apt install -y git python3 python3-pip python3-venv curl postgresql
 
 # 2. Pull the pinned model artefact
 if [ -f .env ]; then
@@ -32,4 +32,27 @@ if command -v psql >/dev/null 2>&1 && \
     sudo -u postgres psql -tAc \
         "SELECT 1 FROM pg_database WHERE datname='pixelwise'" | grep -q 1 || \
     sudo -u postgres createdb -O pixelwise pixelwise
+fi
+
+# Install, start, and report the systemd unit on prod
+if [ -f deploy/pixelwise.service ] && \
+   command -v systemctl >/dev/null 2>&1 && \
+   id produser >/dev/null 2>&1; then
+    sudo cp deploy/pixelwise.service /etc/systemd/system/pixelwise.service
+    sudo systemctl daemon-reload
+    sudo systemctl enable pixelwise
+    sudo systemctl restart pixelwise
+    sudo systemctl status pixelwise --no-pager
+fi
+
+# Install pinned Python dependencies if .venv exists
+if [ -d "$SCRIPT_DIR/.venv" ] && \
+   [ -f "$SCRIPT_DIR/requirements.txt" ]; then
+    source "$SCRIPT_DIR/.venv/bin/activate"
+    pip install -r "$SCRIPT_DIR/requirements.txt"
+fi
+
+# Create the database schema
+if [ -f "$SCRIPT_DIR/init_db.py" ]; then
+    (cd "$SCRIPT_DIR" && python init_db.py)
 fi

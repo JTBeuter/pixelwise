@@ -1,4 +1,5 @@
-from fastapi import FastAPI, Header, HTTPException, Depends, Request
+from fastapi.staticfiles import StaticFiles
+from fastapi import FastAPI, Header, HTTPException, Depends, Request, APIRouter
 from pydantic import BaseModel
 import numpy as np
 import os
@@ -40,16 +41,19 @@ app = FastAPI()
 app.state.limiter = limiter
 app.add_middleware(SlowAPIMiddleware)
 
+# API Router mit /api Prefix – so passen die fetch()-Aufrufe in app.js
+api = APIRouter(prefix="/api")
+
 # API-Key Überprüfung
 def verify_api_key(x_api_key: str = Header(...)):
     if x_api_key != os.getenv("SECRET_API_KEY"):
         raise HTTPException(status_code=401, detail="Invalid API key")
 
-@app.get("/health")
+@api.get("/health")
 def health():
     return {"status": "ok", "model_version": os.getenv("MODEL_VERSION", "v1.0")}
 
-@app.get("/results")
+@api.get("/results")
 def results(db: Session = Depends(get_db)):
     # Lade die letzten 10 Vorhersagen chronologisch absteigend
     recent = db.query(Prediction).order_by(Prediction.created_at.desc()).limit(10).all()
@@ -65,7 +69,7 @@ def results(db: Session = Depends(get_db)):
         ]
     }
 
-@app.post("/classify", response_model=ClassifyResponse, dependencies=[Depends(verify_api_key)])
+@api.post("/classify", response_model=ClassifyResponse, dependencies=[Depends(verify_api_key)])
 @limiter.limit("30/minute")
 def classify(request: Request, req: ClassifyRequest, db: Session = Depends(get_db)):
     # 1. Vorhersage generieren
@@ -83,3 +87,6 @@ def classify(request: Request, req: ClassifyRequest, db: Session = Depends(get_d
     
     # 3. Antwort zurückgeben
     return result
+
+app.include_router(api)
+app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")
