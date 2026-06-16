@@ -66,8 +66,6 @@ The project includes an idempotent provisioning script `setup-server.sh`. It aut
 4. Run the setup script:
    ```bash
    bash setup-server.sh
-   source .venv/bin/activate
-   python init_db.py
    ```
 5. Check if the service is running:
    ```bash
@@ -80,51 +78,63 @@ The project includes an idempotent provisioning script `setup-server.sh`. It aut
 
 To publish the API securely without opening any ports on the VM firewall, we use a Cloudflare Tunnel.
 
-### Step 3.1: Cloudflare Dashboard Configuration
+### 3.1 Cloudflare Dashboard (Part 1)
 1. Log in to your [Cloudflare Zero Trust Dashboard](https://one.dash.cloudflare.com/).
 2. Navigate to **Networks** -> **Tunnels** -> **Create a tunnel**.
 3. Choose **Cloudflared** and name your tunnel (e.g., `pixelwise-prod`).
-4. Copy the installation **token** provided in the dashboard.
-5. Go to the **Public Hostname** tab in the tunnel setup:
+4. Select **Debian** as your operating system.
+5. Under "If you already have cloudflared installed on your machine", **copy the entire installation command** (it looks like `cloudflared service install eyJ...`).
+*(Do not close the browser yet! Cloudflare is waiting for your server to connect).*
+
+### 3.2 Server Setup (Interactive)
+Switch to your Prod VM terminal and run the interactive setup script:
+
+```bash
+cd /opt/pixelwise
+bash setup-cloudflare.sh
+```
+
+The script will prompt you to paste the full command you copied in Step 5. It will automatically extract your token, save it to your `.env` file, download `cloudflared`, and register it as a native systemd service. 
+
+### 3.3 Cloudflare Dashboard (Part 2)
+1. Go back to your browser. Within a few seconds, the dashboard should detect the connection and allow you to click **Next**.
+2. Proceed to the **Public Hostname** tab to route the traffic:
    - **Subdomain:** `pixelwise` (or anything you prefer)
    - **Domain:** Select your domain (e.g., `yourdomain.com`)
    - **Service Type:** `HTTP`
    - **URL:** `localhost:8000`
    - Click **Save**.
 
-### Step 3.2: VM Setup via Script
-Add your Cloudflare Token to your `.env` file on the Prod VM:
-```bash
-CLOUDFLARE_TUNNEL_TOKEN="dein-token-hier"
-```
-
-Run the automated Cloudflare setup script on the Prod VM:
-```bash
-cd /opt/pixelwise
-chmod +x setup-cloudflare.sh
-./setup-cloudflare.sh
-```
-
-This will download `cloudflared`, install it, and register it as a native systemd service using your token. 
 Your application is now securely available at `https://pixelwise.yourdomain.com`!
 
 ---
 
 ## 4. Performance & Security Measurement
 
-For academic or benchmarking purposes, a `measure.sh` script is included to compare the latency and security footprint of the direct VM IP versus the Cloudflare Tunnel.
+For academic or benchmarking purposes, we provide tools to compare the latency and security footprint of the direct VM IP versus the Cloudflare Tunnel.
 
-**Usage:**
+### Automated Benchmark (Full Reproduction)
+The `run_academic_benchmark.sh` script automates the entire academic testing procedure. It:
+1. Temporarily disables Zero Trust (opens Port 8000).
+2. Measures direct IP baseline performance and runs an Nmap security scan.
+3. Measures the Cloudflare tunnel performance.
+4. Re-enables Zero Trust (binds to 127.0.0.1) to secure the system again.
+
+**Usage (Run on the Prod VM):**
 ```bash
-# Run this on your local machine (not the prod VM)
-chmod +x measure.sh
-./measure.sh <PROD_IP> <CLOUDFLARE_DOMAIN>
+bash run_academic_benchmark.sh <CLOUDFLARE_DOMAIN>
 
 # Example:
-./measure.sh 192.168.56.11 pixelwise.yourdomain.com
+bash run_academic_benchmark.sh pixelwise.yourdomain.com
 ```
 
-*Note: The script requires `nmap` and `curl` to be installed on the executing machine.*
+### Manual Measurement
+If you only want to run the raw measurement script without altering the server's security state, you can use `measure.sh` directly:
+```bash
+bash measure.sh <PROD_IP> <CLOUDFLARE_DOMAIN>
+```
+
+*Note: Both scripts require `nmap` and `curl` to be installed on the executing machine.*
 
 ---
 
